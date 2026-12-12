@@ -8,7 +8,12 @@
 set -euo pipefail
 
 API_URL="${API_URL:-http://localhost:8000}"
-WEB_URL="${WEB_URL:-http://localhost:8080}"
+WEB_URL="${WEB_URL:-https://localhost:8443}"
+# Only for the disposable CI stack with its self-signed certificate.
+WEB_TLS_ARGS=()
+if [[ "${CI:-}" == "true" && "$WEB_URL" == "https://localhost:8443" ]]; then
+  WEB_TLS_ARGS+=(--insecure)
+fi
 TIMEOUT="${TIMEOUT:-180}"
 
 info() { printf '==> %s\n' "$*"; }
@@ -38,14 +43,14 @@ done
 check_json "data['status'] == 'ok' and data['database'] == 'up'" < /tmp/lims-health.json
 
 info "Aguardando SPA em $WEB_URL"
-until curl -fsS "$WEB_URL/" -o /tmp/lims-index.html 2>/dev/null; do
+until curl -fsS "${WEB_TLS_ARGS[@]}" "$WEB_URL/" -o /tmp/lims-index.html 2>/dev/null; do
   (( SECONDS < deadline )) || die "SPA não respondeu em ${TIMEOUT}s"
   sleep 2
 done
 grep -qi "<title>LIMS" /tmp/lims-index.html || die "index.html inesperado"
 
 info "API publicada pelo Nginx (mesma origem, sem CORS)"
-curl -fsS "$WEB_URL/api/v1/meta" | check_json "'project' in data"
+curl -fsS "${WEB_TLS_ARGS[@]}" "$WEB_URL/api/v1/meta" | check_json "'project' in data"
 
 info "Login e leitura autenticada (perfil fiscal)"
 TOKEN=$(login fiscal 'Fiscal@Lims2026') || die "login do fiscal falhou"

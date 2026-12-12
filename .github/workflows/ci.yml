@@ -4,6 +4,7 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -63,14 +64,22 @@ jobs:
       # Primeiro SQLite (rápido, sem infraestrutura) e depois PostgreSQL real,
       # que exercita triggers, sequences nativas e advisory lock.
       - name: Testes (SQLite)
-        run: pytest -q
+        run: pytest -q --junitxml=../test-results/sqlite.xml
         env:
           LIMS_TEST_DATABASE_URL: ""
 
       - name: Testes (PostgreSQL 16)
-        run: pytest -q
+        run: pytest -q --junitxml=../test-results/backend.xml
         env:
           LIMS_TEST_DATABASE_URL: postgresql+asyncpg://lims:lims@localhost:5432/lims_test
+
+      - name: Publicar resultados backend
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: test-results/
+          if-no-files-found: warn
 
   frontend:
     name: Front-end (typecheck e build)
@@ -89,6 +98,9 @@ jobs:
 
       - name: Instalar dependências
         run: npm ci
+
+      - name: Auditoria de dependências frontend
+        run: npm audit --audit-level=high
 
       - name: Typecheck
         run: npm run typecheck
@@ -143,6 +155,36 @@ jobs:
       # desligado, healthcheck da API e proxy do Nginx servindo a SPA.
       - name: Smoke test (API, SPA e trilha)
         run: bash scripts/docker-smoke.sh
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências E2E
+        working-directory: frontend
+        run: npm ci
+
+      - name: Instalar navegadores
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium firefox
+
+      - name: Testes E2E HTTPS
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: https://localhost:8443
+        run: npm run test:e2e
+
+      - name: Publicar evidências E2E
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-evidence
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          if-no-files-found: warn
 
       - name: Logs dos serviços
         if: failure()
