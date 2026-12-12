@@ -16,3 +16,6 @@ Executar CI completa, confirmar paridade ORM, testes PostgreSQL e SQLite, build 
 
 ## Rodada 2
 CI 48996272825: upgrade, check, SQLite, npm ci, Docker build e seed aprovados; PostgreSQL 158 aprovados e 3 falhas por OLD.attributes inexistente. ORM mapeia attributes para metadata. Corrigidos migration 0022 e SQL 003. Smoke apontava HTTP em vez de HTTPS; ajustado para 8443 com exceção TLS restrita à CI local. Correções aguardam validação. npm audit reportou 4 altas e 1 moderada; atualização e regeneração oficial do lockfile pendentes. Bancos já marcados em 0022 exigirão estratégia de migration corretiva antes de implantação; não alterar produção.
+
+## Rodadas 3–6
+Workflow candidato 48998054638 aprovado (registry, npm ci, audit, typecheck, build). Artefato 16626373160 promovido pelo workflow 48998396630, commit 0294b1c: React Router DOM 7.18.7, Zod 4.6.7, resolvers 5.9.2, Playwright 1.65.1. Docker smoke aprovado na CI 48998059777. Migration 0023 e testes atualizados em 3f1e4ae/f8afc8d; validação final pendente. E2E Chromium/Firefox integrado em e857ddc; cobertura atual limitada a duas verificações de interface, não equivale à validação de fluxos laboratoriais. Workflows temporários removidos em 789bde0/a1b8193. Gate G0 não aprovado; sem merge ou acesso a produção. Aguardar CI do HEAD e revisão independente antes de recomendar merge.
