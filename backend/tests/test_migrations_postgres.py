@@ -21,6 +21,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -362,3 +363,48 @@ async def test_long_revision_preserves_version_history(migration_url: str) -> No
     _ok(migration_url, "downgrade", PHASE8_PREV)
     _ok(migration_url, "upgrade", "head")
     assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [PHASE8_HEAD]
+
+
+async def test_reconcile_legacy_report_guard(migration_url: str) -> None:
+    _ok(migration_url, "upgrade", LONG_REVISION)
+    engine = _engine(migration_url)
+    try:
+        async with engine.begin() as conn:
+            definition = str(await conn.scalar(text(
+                "SELECT pg_get_functiondef('lims_official_reports_guard()'::regprocedure)"
+            )))
+            assert "OLD.metadata" in definition
+            await conn.execute(text(definition.replace("OLD.metadata", "OLD.attributes")
+                                    .replace("NEW.metadata", "NEW.attributes")))
+        _ok(migration_url, "upgrade", "head")
+        async with engine.begin() as conn:
+            definition = str(await conn.scalar(text(
+                "SELECT pg_get_functiondef('lims_official_reports_guard()'::regprocedure)"
+            )))
+            assert "OLD.metadata" in definition
+            assert "OLD.attributes" not in definition
+            # Isolated probe exercises the actual migrated trigger function without
+            # fabricating an official report or bypassing its foreign keys.
+            await conn.execute(text(
+                "CREATE TABLE report_guard_probe AS SELECT * FROM official_reports WITH NO DATA"
+            ))
+            await conn.execute(text(
+                "CREATE TRIGGER probe_guard BEFORE UPDATE OR DELETE ON report_guard_probe "
+                "FOR EACH ROW EXECUTE FUNCTION lims_official_reports_guard()"
+            ))
+            await conn.execute(text("INSERT INTO report_guard_probe (metadata) VALUES ('{}')"))
+            await conn.execute(text("UPDATE report_guard_probe SET metadata = metadata"))
+            with pytest.raises(DBAPIError) as exc:
+                async with conn.begin_nested():
+                    await conn.execute(text(
+                        """UPDATE report_guard_probe SET metadata = '{"changed": true}'"""
+                    ))
+            assert "Campos de laudo oficial sao imutaveis" in str(exc.value)
+            assert getattr(exc.value.orig, "sqlstate", None) == "42501"
+        _ok(migration_url, "downgrade", LONG_REVISION)
+        assert "OLD.metadata" in str((await _scalars(
+            migration_url,
+            "SELECT pg_get_functiondef('lims_official_reports_guard()'::regprocedure)",
+        ))[0])
+    finally:
+        await engine.dispose()
