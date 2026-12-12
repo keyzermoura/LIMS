@@ -7,7 +7,7 @@ Valida:
 4. Parser de Cromatografia (HPLC/GC): tabela de picos, tempos de retenção e cálculo de pureza.
 5. Cálculo imutável de hash criptográfico SHA-256 no ato da ingestão (ALCOA+).
 6. Intertravamento metrológico: rejeição de aquisições de equipamentos com calibração vencida (ISO 17025 §6.4).
-7. Mapeamento direto e assistido na execução de ensaio (TestExecution), eliminando transcrição manual.
+7. Mapeamento direto e assistido na execução de ensaio (ExecutionModel), eliminando transcrição manual.
 8. Sumário de dados brutos e taxa de mapeamento.
 """
 
@@ -26,7 +26,7 @@ from app.models.device_sample import DeviceSample
 from app.models.enums import EquipmentCalibrationStatus
 from app.models.equipment import LaboratoryEquipment
 from app.models.lab_test import LabTest
-from app.models.test_execution import TestExecution
+from app.models.test_execution import TestExecution as ExecutionModel
 
 API = "/api/v1"
 
@@ -76,7 +76,7 @@ async def create_helper_equipment(
 async def create_helper_execution(
     db_factory: async_sessionmaker[AsyncSession],
     user_id: str,
-) -> tuple[LabTest, TestExecution]:
+) -> tuple[LabTest, ExecutionModel]:
     user_uuid = UUID(user_id) if isinstance(user_id, str) else user_id
     async with db_factory() as session:
         sample = DeviceSample(
@@ -99,7 +99,7 @@ async def create_helper_execution(
         session.add(test)
         await session.flush()
 
-        execution = TestExecution(
+        execution = ExecutionModel(
             id=uuid4(),
             lab_test_id=test.id,
             execution_number=1,
@@ -277,7 +277,7 @@ async def test_map_instrument_data_to_test_execution(
     users: dict[str, Any],
     db_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    """Valida o mapeamento direto de leituras importadas para a entidade TestExecution."""
+    """Valida o mapeamento direto de leituras importadas para a entidade ExecutionModel."""
     tec_token = (await login(client, "tecnico", users["tecnico"]["password"]))["access_token"]
 
     eq = await create_helper_equipment(db_factory, code="BAL-MAP-01")
