@@ -1,0 +1,43 @@
+name: PZ promote validated dependencies
+on:
+  push:
+    branches: [fix/pacote-zero-baseline]
+    paths: ['.github/workflows/pz-promote-dependencies.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/fix/pacote-zero-baseline'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/pacote-zero-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          name: pz-dependency-candidate
+          run-id: 48998054638
+          github-token: ${{ github.token }}
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify and promote
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = fix/pacote-zero-baseline
+          cp candidate/package.json candidate/package-lock.json frontend/
+          cd frontend
+          npm ci
+          npm audit --audit-level=high
+          npm run typecheck
+          npm run build
+          cd ..
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add frontend/package.json frontend/package-lock.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'fix(frontend): promote registry-generated validated dependency manifests'
+          git push origin HEAD:refs/heads/fix/pacote-zero-baseline
