@@ -16,6 +16,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # Preserve the published revision ID; widen before Alembic records it.
+    op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE TEXT")
     op.execute(
         """
         CREATE OR REPLACE FUNCTION lims_official_reports_guard() RETURNS trigger
