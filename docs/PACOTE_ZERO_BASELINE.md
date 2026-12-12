@@ -13,3 +13,6 @@ CI 45049875403: falha Alembic ao registrar revisão 0022 em VARCHAR(32); npm ci 
 
 ## Pendências bloqueadoras
 Executar CI completa, confirmar paridade ORM, testes PostgreSQL e SQLite, build frontend/Docker e smoke. Regenerar lockfile com npm em ambiente com registry e revisar integridades. Integrar Playwright E2E após verificar configuração e ambiente. Verificar bancos existentes somente por inventário autorizado; nenhum acesso a produção realizado. Definir proteção de main separadamente. Não aprovar merge antes de evidências e revisão.
+
+## Rodada 2
+CI 48996272825: upgrade, check, SQLite, npm ci, Docker build e seed aprovados; PostgreSQL 158 aprovados e 3 falhas por OLD.attributes inexistente. ORM mapeia attributes para metadata. Corrigidos migration 0022 e SQL 003. Smoke apontava HTTP em vez de HTTPS; ajustado para 8443 com exceção TLS restrita à CI local. Correções aguardam validação. npm audit reportou 4 altas e 1 moderada; atualização e regeneração oficial do lockfile pendentes. Bancos já marcados em 0022 exigirão estratégia de migration corretiva antes de implantação; não alterar produção.
