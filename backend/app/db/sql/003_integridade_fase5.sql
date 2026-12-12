@@ -77,7 +77,7 @@ BEGIN
        OR OLD.issued_at IS DISTINCT FROM NEW.issued_at
        OR OLD.signature_id IS DISTINCT FROM NEW.signature_id
        OR OLD.auth_token IS DISTINCT FROM NEW.auth_token
-       OR OLD.attributes IS DISTINCT FROM NEW.attributes THEN
+       OR OLD.metadata IS DISTINCT FROM NEW.metadata THEN
         RAISE EXCEPTION 'Campos de laudo oficial sao imutaveis (21 CFR Part 11)'
             USING ERRCODE = 'insufficient_privilege';
     END IF;
