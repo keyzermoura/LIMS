@@ -348,3 +348,14 @@ async def test_downgrade_refuses_when_it_would_lose_data(migration_url: str) -> 
         or PHASE8_PREV in current
         or PHASE8_HEAD in current
     )
+
+
+async def test_long_revision_preserves_version_history(migration_url: str) -> None:
+    _ok(migration_url, "upgrade", PHASE8_PREV)
+    assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [PHASE8_PREV]
+    _ok(migration_url, "upgrade", "head")
+    assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [PHASE8_HEAD]
+    _ok(migration_url, "upgrade", "head")
+    _ok(migration_url, "downgrade", PHASE8_PREV)
+    _ok(migration_url, "upgrade", "head")
+    assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [PHASE8_HEAD]
