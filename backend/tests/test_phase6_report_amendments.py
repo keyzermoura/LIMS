@@ -18,8 +18,8 @@ from app.models.device_sample import DeviceSample
 from app.models.enums import (
     CoordinationReviewStatus,
     SampleStatus,
-    TestOutcome,
-    TestStatus,
+    TestOutcome as OutcomeEnum,
+    TestStatus as StatusEnum,
 )
 from app.models.lab_test import LabTest
 
@@ -88,8 +88,8 @@ async def create_sample_and_test(
             lower_limit=300.0,
             upper_limit=None,
             result_value=425.8,
-            outcome=TestOutcome.APROVADO,
-            status=TestStatus.CONCLUIDO,
+            outcome=OutcomeEnum.APROVADO,
+            status=StatusEnum.CONCLUIDO,
             review_status=CoordinationReviewStatus.APROVADO,
             tested_at=utcnow(),
         )
