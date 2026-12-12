@@ -23,8 +23,8 @@ from app.models.base import utcnow
 from app.models.enums import (
     CoordinationReviewStatus,
     SampleStatus,
-    TestOutcome,
-    TestStatus,
+    TestOutcome as OutcomeEnum,
+    TestStatus as StatusEnum,
 )
 from app.models.lab_test import LabTest
 from app.services import webhook_service
@@ -221,9 +221,9 @@ async def test_public_report_verification_by_token_and_hash(
             device_sample_id=sample_id,
             name="Ensaio de Estanqueidade",
             unit="kPa",
-            status=TestStatus.CONCLUIDO,
+            status=StatusEnum.CONCLUIDO,
             review_status=CoordinationReviewStatus.APROVADO,
-            outcome=TestOutcome.APROVADO,
+            outcome=OutcomeEnum.APROVADO,
             tested_at=utcnow(),
         )
         db.add(test)
