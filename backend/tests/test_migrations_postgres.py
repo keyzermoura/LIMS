@@ -44,7 +44,8 @@ PHASE6_1 = "0013_fase6_laudos_emendas"
 PHASE6_HEAD = "0014_fase6_mfa_totp"
 PHASE7_HEAD = "0018_fase7_cep_westgard"
 PHASE8_PREV = "0021_fase8_mfa_secret_text"
-PHASE8_HEAD = "0022_official_reports_attributes_immutable"
+PHASE8_HEAD = "0023_report_guard_reconcile"
+LONG_REVISION = "0022_official_reports_attributes_immutable"
 
 PHASE1_TABLES = {
     "solicitations",
@@ -353,6 +354,8 @@ async def test_downgrade_refuses_when_it_would_lose_data(migration_url: str) -> 
 async def test_long_revision_preserves_version_history(migration_url: str) -> None:
     _ok(migration_url, "upgrade", PHASE8_PREV)
     assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [PHASE8_PREV]
+    _ok(migration_url, "upgrade", LONG_REVISION)
+    assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [LONG_REVISION]
     _ok(migration_url, "upgrade", "head")
     assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [PHASE8_HEAD]
     _ok(migration_url, "upgrade", "head")
