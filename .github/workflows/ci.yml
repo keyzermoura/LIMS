@@ -63,14 +63,22 @@ jobs:
       # Primeiro SQLite (rápido, sem infraestrutura) e depois PostgreSQL real,
       # que exercita triggers, sequences nativas e advisory lock.
       - name: Testes (SQLite)
-        run: pytest -q
+        run: pytest -q --junitxml=../test-results/sqlite.xml
         env:
           LIMS_TEST_DATABASE_URL: ""
 
       - name: Testes (PostgreSQL 16)
-        run: pytest -q
+        run: pytest -q --junitxml=../test-results/backend.xml
         env:
           LIMS_TEST_DATABASE_URL: postgresql+asyncpg://lims:lims@localhost:5432/lims_test
+
+      - name: Publicar resultados backend
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: test-results/
+          if-no-files-found: warn
 
   frontend:
     name: Front-end (typecheck e build)
@@ -89,6 +97,9 @@ jobs:
 
       - name: Instalar dependências
         run: npm ci
+
+      - name: Auditoria de dependências frontend
+        run: npm audit --audit-level=high
 
       - name: Typecheck
         run: npm run typecheck
