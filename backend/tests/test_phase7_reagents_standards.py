@@ -16,12 +16,12 @@ from app.models.enums import (
     CoordinationReviewStatus,
     ReagentBatchStatus,
     SampleStatus,
-    TestOutcome,
-    TestStatus,
+    TestOutcome as OutcomeEnum,
+    TestStatus as StatusEnum,
 )
 from app.models.lab_test import LabTest
 from app.models.reagent import ReagentBatch
-from app.models.test_execution import TestExecution
+from app.models.test_execution import TestExecution as ExecutionModel
 
 API = "/api/v1"
 
@@ -69,14 +69,14 @@ async def create_sample_and_execution(
             lower_limit=90.0,
             upper_limit=110.0,
             result_value=None,
-            outcome=TestOutcome.APROVADO,
-            status=TestStatus.PENDENTE,
+            outcome=OutcomeEnum.APROVADO,
+            status=StatusEnum.PENDENTE,
             review_status=CoordinationReviewStatus.PENDENTE,
             tested_at=utcnow(),
         )
         db.add(test)
 
-        execution = TestExecution(
+        execution = ExecutionModel(
             id=execution_id,
             lab_test_id=test_id,
             executed_by_id=user_id,
