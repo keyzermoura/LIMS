@@ -66,4 +66,17 @@ curl -fsS -X POST "$API_URL/api/v1/audit/verify" \
   -H "Authorization: Bearer $AUDITOR" \
   | check_json "data['ok'] is True and data['checked'] >= 1"
 
+if [[ "${CI:-}" == "true" ]]; then
+  info "Consulta pública sem expor identificador nos logs de acesso"
+  marker="synthetic-report-${RANDOM}-${RANDOM}"
+  code=$(curl -sS "${WEB_TLS_ARGS[@]}" -o /dev/null -w '%{http_code}' \
+    "$WEB_URL/api/v1/public/reports/verify/$marker")
+  [[ "$code" == "404" ]] || die "consulta sintética deveria retornar 404"
+  for service in api web; do
+    output=$(docker compose logs --no-color "$service")
+    [[ -n "$output" ]] || die "sem logs disponíveis em $service"
+    [[ "$output" != *"$marker"* ]] || die "identificador encontrado nos logs de $service"
+  done
+fi
+
 info "Smoke test concluído"

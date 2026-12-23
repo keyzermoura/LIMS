@@ -18,12 +18,12 @@ from app.models.enums import (
     DeviationType,
     OOSInvestigationStatus,
     SampleStatus,
-    TestOutcome,
-    TestStatus,
 )
+from app.models.enums import TestOutcome as DomainTestOutcome
+from app.models.enums import TestStatus as DomainTestStatus
 from app.models.lab_test import LabTest
 from app.models.oos_investigation import OOSInvestigation
-from app.models.test_execution import TestExecution
+from app.models.test_execution import TestExecution as DomainTestExecution
 from app.models.user import User
 from app.schemas.official_report import OfficialReportGenerateIn
 from app.schemas.oos_investigation import (
@@ -80,14 +80,14 @@ async def test_oos_two_phase_investigation_and_capa_link(
             lower_limit=10.0,
             upper_limit=25.0,
             result_value=7.5,  # Abaixo de 10.0 -> Fora de Especificação (OOS)
-            outcome=TestOutcome.REPROVADO,
-            status=TestStatus.PENDENTE,
+            outcome=DomainTestOutcome.REPROVADO,
+            status=DomainTestStatus.PENDENTE,
             review_status=CoordinationReviewStatus.PENDENTE,
             tested_by_id=user_tecnico.id,
         )
         db.add(test)
 
-        execution = TestExecution(
+        execution = DomainTestExecution(
             id=uuid4(),
             lab_test_id=test.id,
             executed_by_id=user_tecnico.id,
@@ -221,8 +221,8 @@ async def test_report_service_blocks_when_open_oos_exists(
             unit="ciclos",
             lower_limit=1000000.0,
             result_value=1200000.0,
-            outcome=TestOutcome.APROVADO,
-            status=TestStatus.CONCLUIDO,
+            outcome=DomainTestOutcome.APROVADO,
+            status=DomainTestStatus.CONCLUIDO,
             review_status=CoordinationReviewStatus.APROVADO,
             tested_by_id=user_tecnico.id,
         )

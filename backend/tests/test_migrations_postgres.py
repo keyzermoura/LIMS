@@ -281,7 +281,24 @@ async def test_upgrade_head_creates_schema_without_drift(migration_url: str) -> 
 
     assert PHASE8_HEAD in _ok(migration_url, "current")
     # Paridade metadata x migrações: acusa índices, defaults ou tipos divergentes.
-    _ok(migration_url, "check")
+    check_output = _ok(migration_url, "check")
+    assert "Cannot correctly sort tables" not in check_output
+    links = await _scalars(
+        migration_url,
+        """
+        SELECT pg_get_constraintdef(oid)
+        FROM pg_constraint
+        WHERE contype = 'f' AND convalidated
+          AND (conrelid, confrelid) IN (
+            ('device_samples'::regclass, 'custody_objects'::regclass),
+            ('custody_objects'::regclass, 'device_samples'::regclass)
+          )
+        """,
+    )
+    assert sorted(links) == [
+        "FOREIGN KEY (linked_device_sample_id) REFERENCES device_samples(id) ON DELETE SET NULL",
+        "FOREIGN KEY (origin_custody_object_id) REFERENCES custody_objects(id) ON DELETE SET NULL",
+    ]
 
 
 async def test_downgrade_is_reversible(migration_url: str) -> None:
