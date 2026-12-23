@@ -17,11 +17,11 @@ from app.models.enums import (
     CoordinationReviewStatus,
     QCStatus,
     SampleStatus,
-    TestOutcome,
-    TestStatus,
 )
+from app.models.enums import TestOutcome as DomainTestOutcome
+from app.models.enums import TestStatus as DomainTestStatus
 from app.models.lab_test import LabTest
-from app.models.test_method import TestMethod
+from app.models.test_method import TestMethod as DomainTestMethod
 from app.models.user import User
 from app.schemas.official_report import OfficialReportGenerateIn
 from app.schemas.qc_spc import QCRunCreate, QCRunResolve
@@ -97,7 +97,7 @@ async def test_qc_run_creation_and_levey_jennings_chart_api(
         user_tecnico = await db.get(User, UUID(users["tecnico"]["id"]))
         assert user_tecnico is not None
 
-        method = TestMethod(
+        method = DomainTestMethod(
             id=uuid4(),
             code=f"MET-SPC-{uuid4().hex[:4].upper()}",
             name="Determinação de Teor por HPLC-UV",
@@ -166,7 +166,7 @@ async def test_report_generation_interlocked_by_active_westgard_violation(
         user_tecnico = await db.get(User, UUID(users["tecnico"]["id"]))
         assert user_tecnico is not None
 
-        method = TestMethod(
+        method = DomainTestMethod(
             id=uuid4(),
             code=f"MET-ILK-{uuid4().hex[:4].upper()}",
             name="Ensaio de Fluorescência de Lote",
@@ -194,8 +194,8 @@ async def test_report_generation_interlocked_by_active_westgard_violation(
             method_id=method.id,
             name="Ensaio de Fluorescência Residual",
             unit="RFU",
-            status=TestStatus.CONCLUIDO,
-            outcome=TestOutcome.APROVADO,
+            status=DomainTestStatus.CONCLUIDO,
+            outcome=DomainTestOutcome.APROVADO,
             result_value=12.5,
             review_status=CoordinationReviewStatus.APROVADO,
             assigned_to_id=user_tecnico.id,

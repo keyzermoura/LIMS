@@ -21,6 +21,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -44,7 +45,8 @@ PHASE6_1 = "0013_fase6_laudos_emendas"
 PHASE6_HEAD = "0014_fase6_mfa_totp"
 PHASE7_HEAD = "0018_fase7_cep_westgard"
 PHASE8_PREV = "0021_fase8_mfa_secret_text"
-PHASE8_HEAD = "0022_official_reports_attributes_immutable"
+PHASE8_HEAD = "0023_report_guard_reconcile"
+LONG_REVISION = "0022_official_reports_attributes_immutable"
 
 PHASE1_TABLES = {
     "solicitations",
@@ -279,7 +281,24 @@ async def test_upgrade_head_creates_schema_without_drift(migration_url: str) -> 
 
     assert PHASE8_HEAD in _ok(migration_url, "current")
     # Paridade metadata x migrações: acusa índices, defaults ou tipos divergentes.
-    _ok(migration_url, "check")
+    check_output = _ok(migration_url, "check")
+    assert "Cannot correctly sort tables" not in check_output
+    links = await _scalars(
+        migration_url,
+        """
+        SELECT pg_get_constraintdef(oid)
+        FROM pg_constraint
+        WHERE contype = 'f' AND convalidated
+          AND (conrelid, confrelid) IN (
+            ('device_samples'::regclass, 'custody_objects'::regclass),
+            ('custody_objects'::regclass, 'device_samples'::regclass)
+          )
+        """,
+    )
+    assert sorted(links) == [
+        "FOREIGN KEY (linked_device_sample_id) REFERENCES device_samples(id) ON DELETE SET NULL",
+        "FOREIGN KEY (origin_custody_object_id) REFERENCES custody_objects(id) ON DELETE SET NULL",
+    ]
 
 
 async def test_downgrade_is_reversible(migration_url: str) -> None:
@@ -348,3 +367,61 @@ async def test_downgrade_refuses_when_it_would_lose_data(migration_url: str) -> 
         or PHASE8_PREV in current
         or PHASE8_HEAD in current
     )
+
+
+async def test_long_revision_preserves_version_history(migration_url: str) -> None:
+    _ok(migration_url, "upgrade", PHASE8_PREV)
+    assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [PHASE8_PREV]
+    _ok(migration_url, "upgrade", LONG_REVISION)
+    assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [LONG_REVISION]
+    _ok(migration_url, "upgrade", "head")
+    assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [PHASE8_HEAD]
+    _ok(migration_url, "upgrade", "head")
+    _ok(migration_url, "downgrade", PHASE8_PREV)
+    _ok(migration_url, "upgrade", "head")
+    assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [PHASE8_HEAD]
+
+
+async def test_reconcile_legacy_report_guard(migration_url: str) -> None:
+    _ok(migration_url, "upgrade", LONG_REVISION)
+    engine = _engine(migration_url)
+    try:
+        async with engine.begin() as conn:
+            definition = str(await conn.scalar(text(
+                "SELECT pg_get_functiondef('lims_official_reports_guard()'::regprocedure)"
+            )))
+            assert "OLD.metadata" in definition
+            await conn.execute(text(definition.replace("OLD.metadata", "OLD.attributes")
+                                    .replace("NEW.metadata", "NEW.attributes")))
+        _ok(migration_url, "upgrade", "head")
+        async with engine.begin() as conn:
+            definition = str(await conn.scalar(text(
+                "SELECT pg_get_functiondef('lims_official_reports_guard()'::regprocedure)"
+            )))
+            assert "OLD.metadata" in definition
+            assert "OLD.attributes" not in definition
+            # Isolated probe exercises the actual migrated trigger function without
+            # fabricating an official report or bypassing its foreign keys.
+            await conn.execute(text(
+                "CREATE TABLE report_guard_probe AS SELECT * FROM official_reports WITH NO DATA"
+            ))
+            await conn.execute(text(
+                "CREATE TRIGGER probe_guard BEFORE UPDATE OR DELETE ON report_guard_probe "
+                "FOR EACH ROW EXECUTE FUNCTION lims_official_reports_guard()"
+            ))
+            await conn.execute(text("INSERT INTO report_guard_probe (metadata) VALUES ('{}')"))
+            await conn.execute(text("UPDATE report_guard_probe SET metadata = metadata"))
+            with pytest.raises(DBAPIError) as exc:
+                async with conn.begin_nested():
+                    await conn.execute(text(
+                        """UPDATE report_guard_probe SET metadata = '{"changed": true}'"""
+                    ))
+            assert "Campos de laudo oficial sao imutaveis" in str(exc.value)
+            assert getattr(exc.value.orig, "sqlstate", None) == "42501"
+        _ok(migration_url, "downgrade", LONG_REVISION)
+        assert "OLD.metadata" in str((await _scalars(
+            migration_url,
+            "SELECT pg_get_functiondef('lims_official_reports_guard()'::regprocedure)",
+        ))[0])
+    finally:
+        await engine.dispose()

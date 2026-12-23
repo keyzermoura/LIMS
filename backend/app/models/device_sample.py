@@ -50,7 +50,7 @@ class DeviceSample(
         ForeignKey("solicitations.id", ondelete="SET NULL"), nullable=True, index=True
     )
     origin_custody_object_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("custody_objects.id", ondelete="SET NULL"), nullable=True, index=True
+        ForeignKey("custody_objects.id", ondelete="SET NULL", use_alter=True), nullable=True, index=True
     )
 
     status: Mapped[SampleStatus] = mapped_column(

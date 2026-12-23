@@ -298,6 +298,13 @@ async def test_custody_transfer_only_by_current_custodian(client: AsyncClient, u
     )
     assert denied.status_code == 403
 
+    unchanged = await client.get(
+        f"{API}/samples/{sample['id']}", headers=auth(fiscal["access_token"])
+    )
+    assert unchanged.status_code == 200
+    assert unchanged.json()["current_custodian"]["username"] == "fiscal"
+    assert unchanged.json()["version"] == sample["version"]
+
     fiscal_grant = await issue_signature(
         client,
         fiscal["access_token"],

@@ -163,7 +163,7 @@ async def security_context(request: Request, call_next):
     logger.info(
         "%s %s -> %s (%.1fms) request_id=%s",
         request.method,
-        request.url.path,
+        getattr(request.scope.get("route"), "path", "[unmatched]"),
         response.status_code,
         elapsed_ms,
         request_id,

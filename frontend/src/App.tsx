@@ -10,6 +10,7 @@ import { CoordinationReviewsPage } from "@/pages/CoordinationReviews";
 import { DashboardPage } from "@/pages/Dashboard";
 import { EquipmentPage } from "@/pages/Equipment";
 import { LoginPage } from "@/pages/Login";
+import { PublicVerifyPage } from "@/pages/PublicVerify";
 import { ReceiptsPage } from "@/pages/Receipts";
 import { SolicitationsPage } from "@/pages/Solicitations";
 import { TestCatalogPage } from "@/pages/TestCatalog";
@@ -69,6 +70,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginRoute />} />
+      <Route path="/public/verify" element={<PublicVerifyPage />} />
       <Route
         element={
           <RequireAuth>

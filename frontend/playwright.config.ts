@@ -12,7 +12,8 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: [["html", { open: "never" }], ["list"]],
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8080",
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:5173",
+    ignoreHTTPSErrors: process.env.CI === "true" && process.env.PLAYWRIGHT_BASE_URL === "https://localhost:8443",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

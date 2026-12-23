@@ -26,7 +26,7 @@ from app.models.device_sample import DeviceSample
 from app.models.enums import EquipmentCalibrationStatus
 from app.models.equipment import LaboratoryEquipment
 from app.models.lab_test import LabTest
-from app.models.test_execution import TestExecution
+from app.models.test_execution import TestExecution as DomainTestExecution
 
 API = "/api/v1"
 
@@ -76,7 +76,7 @@ async def create_helper_equipment(
 async def create_helper_execution(
     db_factory: async_sessionmaker[AsyncSession],
     user_id: str,
-) -> tuple[LabTest, TestExecution]:
+) -> tuple[LabTest, DomainTestExecution]:
     user_uuid = UUID(user_id) if isinstance(user_id, str) else user_id
     async with db_factory() as session:
         sample = DeviceSample(
@@ -99,7 +99,7 @@ async def create_helper_execution(
         session.add(test)
         await session.flush()
 
-        execution = TestExecution(
+        execution = DomainTestExecution(
             id=uuid4(),
             lab_test_id=test.id,
             execution_number=1,

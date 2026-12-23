@@ -23,9 +23,9 @@ from app.models.base import utcnow
 from app.models.enums import (
     CoordinationReviewStatus,
     SampleStatus,
-    TestOutcome,
-    TestStatus,
 )
+from app.models.enums import TestOutcome as DomainTestOutcome
+from app.models.enums import TestStatus as DomainTestStatus
 from app.models.lab_test import LabTest
 from app.services import webhook_service
 from app.services.webhook_service import compute_signature
@@ -68,7 +68,7 @@ async def test_webhook_hmac_signature_calculation() -> None:
 
 @pytest.mark.asyncio
 async def test_webhook_subscription_lifecycle_and_ping(
-    client: AsyncClient, users: dict[str, Any]
+    client: AsyncClient, users: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Valida o cadastro de endpoint de webhook, listagem, teste com ping e remoção."""
     adm_token = (await login(client, "admin", users["admin"]["password"]))["access_token"]
@@ -86,7 +86,7 @@ async def test_webhook_subscription_lifecycle_and_ping(
     res_create = await client.post(
         f"{API}/webhooks/subscriptions",
         json={
-            "url": "https://httpbin.org/post",
+            "url": "https://webhook.example.test/post",
             "description": "Serviço de Laudos Externos",
             "events": ["report.issued", "test.completed"],
         },
@@ -95,7 +95,7 @@ async def test_webhook_subscription_lifecycle_and_ping(
     assert res_create.status_code == 201, res_create.text
     sub_data = res_create.json()
     sub_id = sub_data["id"]
-    assert sub_data["url"] == "https://httpbin.org/post"
+    assert sub_data["url"] == "https://webhook.example.test/post"
     assert "report.issued" in sub_data["events"]
 
     # 3. Listagem de subscrições
@@ -108,11 +108,25 @@ async def test_webhook_subscription_lifecycle_and_ping(
     assert res_detail.status_code == 200
     assert res_detail.json()["id"] == sub_id
 
-    # 5. Ping de teste
-    res_ping = await client.post(
-        f"{API}/webhooks/subscriptions/{sub_id}/ping",
-        headers=auth(adm_token),
-    )
+    # O ping usa transporte em memória, sem enviar dados para terceiros.
+    received: list[httpx.Request] = []
+
+    def handle_ping(request: httpx.Request) -> httpx.Response:
+        received.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            webhook_service.httpx, "AsyncClient",
+            lambda: AsyncClient(transport=httpx.MockTransport(handle_ping), trust_env=False),
+        )
+        res_ping = await client.post(
+            f"{API}/webhooks/subscriptions/{sub_id}/ping",
+            headers=auth(adm_token),
+        )
+    assert len(received) == 1
+    assert str(received[0].url) == sub_data["url"]
+    assert received[0].headers["X-LIMS-Event"] == "ping"
     assert res_ping.status_code == 200, res_ping.text
     ping_data = res_ping.json()
     assert ping_data["event"] == "ping"
@@ -221,9 +235,9 @@ async def test_public_report_verification_by_token_and_hash(
             device_sample_id=sample_id,
             name="Ensaio de Estanqueidade",
             unit="kPa",
-            status=TestStatus.CONCLUIDO,
+            status=DomainTestStatus.CONCLUIDO,
             review_status=CoordinationReviewStatus.APROVADO,
-            outcome=TestOutcome.APROVADO,
+            outcome=DomainTestOutcome.APROVADO,
             tested_at=utcnow(),
         )
         db.add(test)

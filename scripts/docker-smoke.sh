@@ -8,7 +8,12 @@
 set -euo pipefail
 
 API_URL="${API_URL:-http://localhost:8000}"
-WEB_URL="${WEB_URL:-http://localhost:8080}"
+WEB_URL="${WEB_URL:-https://localhost:8443}"
+# Only for the disposable CI stack with its self-signed certificate.
+WEB_TLS_ARGS=()
+if [[ "${CI:-}" == "true" && "$WEB_URL" == "https://localhost:8443" ]]; then
+  WEB_TLS_ARGS+=(--insecure)
+fi
 TIMEOUT="${TIMEOUT:-180}"
 
 info() { printf '==> %s\n' "$*"; }
@@ -38,14 +43,14 @@ done
 check_json "data['status'] == 'ok' and data['database'] == 'up'" < /tmp/lims-health.json
 
 info "Aguardando SPA em $WEB_URL"
-until curl -fsS "$WEB_URL/" -o /tmp/lims-index.html 2>/dev/null; do
+until curl -fsS "${WEB_TLS_ARGS[@]}" "$WEB_URL/" -o /tmp/lims-index.html 2>/dev/null; do
   (( SECONDS < deadline )) || die "SPA não respondeu em ${TIMEOUT}s"
   sleep 2
 done
 grep -qi "<title>LIMS" /tmp/lims-index.html || die "index.html inesperado"
 
 info "API publicada pelo Nginx (mesma origem, sem CORS)"
-curl -fsS "$WEB_URL/api/v1/meta" | check_json "'project' in data"
+curl -fsS "${WEB_TLS_ARGS[@]}" "$WEB_URL/api/v1/meta" | check_json "'project' in data"
 
 info "Login e leitura autenticada (perfil fiscal)"
 TOKEN=$(login fiscal 'Fiscal@Lims2026') || die "login do fiscal falhou"
@@ -60,5 +65,18 @@ curl -fsS "$API_URL/api/v1/audit?size=5" \
 curl -fsS -X POST "$API_URL/api/v1/audit/verify" \
   -H "Authorization: Bearer $AUDITOR" \
   | check_json "data['ok'] is True and data['checked'] >= 1"
+
+if [[ "${CI:-}" == "true" ]]; then
+  info "Consulta pública sem expor identificador nos logs de acesso"
+  marker="synthetic-report-${RANDOM}-${RANDOM}"
+  code=$(curl -sS "${WEB_TLS_ARGS[@]}" -o /dev/null -w '%{http_code}' \
+    "$WEB_URL/api/v1/public/reports/verify/$marker")
+  [[ "$code" == "404" ]] || die "consulta sintética deveria retornar 404"
+  for service in api web; do
+    output=$(docker compose logs --no-color "$service")
+    [[ -n "$output" ]] || die "sem logs disponíveis em $service"
+    [[ "$output" != *"$marker"* ]] || die "identificador encontrado nos logs de $service"
+  done
+fi
 
 info "Smoke test concluído"

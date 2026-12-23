@@ -16,6 +16,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # Preserve the published revision ID; widen before Alembic records it.
+    op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE TEXT")
     op.execute(
         """
         CREATE OR REPLACE FUNCTION lims_official_reports_guard() RETURNS trigger
@@ -42,7 +44,7 @@ def upgrade() -> None:
                OR OLD.issued_at IS DISTINCT FROM NEW.issued_at
                OR OLD.signature_id IS DISTINCT FROM NEW.signature_id
                OR OLD.auth_token IS DISTINCT FROM NEW.auth_token
-               OR OLD.attributes IS DISTINCT FROM NEW.attributes THEN
+               OR OLD.metadata IS DISTINCT FROM NEW.metadata THEN
                 RAISE EXCEPTION 'Campos de laudo oficial sao imutaveis (21 CFR Part 11)'
                     USING ERRCODE = 'insufficient_privilege';
             END IF;

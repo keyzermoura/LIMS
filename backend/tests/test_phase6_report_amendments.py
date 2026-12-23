@@ -11,6 +11,8 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.base import utcnow
@@ -18,9 +20,9 @@ from app.models.device_sample import DeviceSample
 from app.models.enums import (
     CoordinationReviewStatus,
     SampleStatus,
-    TestOutcome,
-    TestStatus,
 )
+from app.models.enums import TestOutcome as DomainTestOutcome
+from app.models.enums import TestStatus as DomainTestStatus
 from app.models.lab_test import LabTest
 
 API = "/api/v1"
@@ -88,8 +90,8 @@ async def create_sample_and_test(
             lower_limit=300.0,
             upper_limit=None,
             result_value=425.8,
-            outcome=TestOutcome.APROVADO,
-            status=TestStatus.CONCLUIDO,
+            outcome=DomainTestOutcome.APROVADO,
+            status=DomainTestStatus.CONCLUIDO,
             review_status=CoordinationReviewStatus.APROVADO,
             tested_at=utcnow(),
         )
@@ -175,6 +177,19 @@ async def test_amend_report_lifecycle_and_immutability(
     v1_data = res_v1.json()
     v1_id = v1_data["id"]
     v1_num = v1_data["report_number"]
+
+    async with db_factory() as db:
+        if db.get_bind().dialect.name == "postgresql":
+            params = {"id": UUID(v1_id)}
+            query = text("SELECT metadata FROM official_reports WHERE id = :id")
+            original = (await db.execute(query, params)).scalar_one()
+            with pytest.raises(DBAPIError, match="Campos de laudo oficial sao imutaveis"):
+                async with db.begin_nested():
+                    await db.execute(
+                        text("UPDATE official_reports SET metadata = json_build_object('probe', true) WHERE id = :id"),
+                        params,
+                    )
+            assert (await db.execute(query, params)).scalar_one() == original
 
     # 2. Emite Emenda Retificadora V2
     sig_v2 = await get_signature_token(
@@ -306,6 +321,8 @@ async def test_public_verification_displays_version_and_superseded_alert(
     # Consulta pública em V2 (vigente): is_latest True
     pub_v2 = await client.get(f"{API}/public/reports/verify/{v2_data['auth_token']}")
     assert pub_v2.status_code == 200
+    assert pub_v2.headers["cache-control"] == "no-store"
+    assert v2_data["auth_token"] not in pub_v2.text
     info_v2 = pub_v2.json()
     assert info_v2["is_valid"] is True
     assert info_v2["version"] == 2
@@ -318,3 +335,15 @@ async def test_public_verification_displays_version_and_superseded_alert(
     assert pdf_pub.status_code == 200
     assert pdf_pub.headers["Content-Type"] == "application/pdf"
     assert hashlib.sha256(pdf_pub.content).hexdigest() == v2_data["sha256_hash"]
+
+
+async def test_public_lookup_protects_identifier(client: AsyncClient, caplog) -> None:
+    marker = "synthetic-private-identifier"
+    with caplog.at_level("INFO", logger="lims"):
+        response = await client.get(f"{API}/public/reports/verify/{marker}")
+    assert response.status_code == 404
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    logs = [record.getMessage() for record in caplog.records if record.name == "lims"]
+    assert any("/public/reports/verify/{token_or_hash}" in line for line in logs)
+    assert all(marker not in line for line in logs)
