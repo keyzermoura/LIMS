@@ -425,3 +425,28 @@ async def test_reconcile_legacy_report_guard(migration_url: str) -> None:
         ))[0])
     finally:
         await engine.dispose()
+
+
+@pytest.mark.parametrize("legacy_revision", [PHASE8_PREV, LONG_REVISION])
+async def test_r23_preserves_legacy_sample_and_user(migration_url: str, legacy_revision: str) -> None:
+    """Preserve synthetic rows across the final migration boundary and reapplication."""
+    _ok(migration_url, "upgrade", legacy_revision)
+    await _insert_legacy_sample(migration_url, serial="R23-SYNTHETIC", lot="R23-LOT")
+    query = (
+        "SELECT row_to_json(s)::text FROM device_samples s "
+        "WHERE serial_number = 'R23-SYNTHETIC'"
+    )
+    users_query = (
+        "SELECT row_to_json(u)::text FROM users u JOIN device_samples s "
+        "ON s.received_by_id = u.id WHERE s.serial_number = 'R23-SYNTHETIC'"
+    )
+    before = await _scalars(migration_url, query)
+    users_before = await _scalars(migration_url, users_query)
+    assert len(before) == len(users_before) == 1
+    for _ in range(2):
+        _ok(migration_url, "upgrade", "head")
+        assert await _scalars(migration_url, query) == before
+        assert await _scalars(migration_url, users_query) == users_before
+        assert await _scalars(migration_url, "SELECT version_num FROM alembic_version") == [
+            PHASE8_HEAD
+        ]
