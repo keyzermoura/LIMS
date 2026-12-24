@@ -191,6 +191,12 @@ async def test_amend_report_lifecycle_and_immutability(
                     )
             assert (await db.execute(query, params)).scalar_one() == original
 
+    original_pdf = await client.get(
+        f"{API}/reports/official/{v1_id}/pdf", headers=auth(fisc_token)
+    )
+    assert original_pdf.status_code == 200
+    assert hashlib.sha256(original_pdf.content).hexdigest() == v1_data["sha256_hash"]
+
     # 2. Emite Emenda Retificadora V2
     sig_v2 = await get_signature_token(
         client, fisc_token, fisc["password"], str(v1_id), "OfficialReport"
@@ -221,6 +227,20 @@ async def test_amend_report_lifecycle_and_immutability(
     )
     assert res_v1_refreshed.status_code == 200
     assert res_v1_refreshed.json()["is_latest"] is False
+
+    preserved_pdf = await client.get(
+        f"{API}/reports/official/{v1_id}/pdf", headers=auth(fisc_token)
+    )
+    assert preserved_pdf.status_code == 200
+    assert preserved_pdf.content == original_pdf.content
+    assert res_v1_refreshed.json()["sha256_hash"] == v1_data["sha256_hash"]
+    amended_pdf = await client.get(
+        f"{API}/reports/official/{v2_data['id']}/pdf", headers=auth(fisc_token)
+    )
+    assert amended_pdf.status_code == 200
+    assert hashlib.sha256(amended_pdf.content).hexdigest() == v2_data["sha256_hash"]
+    assert amended_pdf.content != original_pdf.content
+
 
 
 @pytest.mark.asyncio
